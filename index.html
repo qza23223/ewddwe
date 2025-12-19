@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>c r x w // forever_emulator</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=VT323&display=swap');
+        
+        :root {
+            --neon-red: #ff0055;
+            --void-black: #050505;
+            --glitch-white: #e0e0e0;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--void-black);
+            color: var(--glitch-white);
+            font-family: 'VT323', monospace;
+            overflow: hidden;
+            height: 100vh;
+            user-select: none;
+        }
+
+        /* UI Overlays */
+        #ui-layer {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        #crosshair {
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 4px; height: 4px;
+            background: rgba(255, 255, 255, 0.8);
+            transform: translate(-50%, -50%);
+            display: none;
+            box-shadow: 0 0 5px white;
+        }
+
+        /* Vignette Pulse */
+        #vignette {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle, transparent 50%, black 100%);
+            pointer-events: none;
+            z-index: 5;
+            opacity: 0.8;
+            transition: opacity 0.2s;
+        }
+        
+        .pulse-red { animation: redPulse 0.5s infinite; }
+        @keyframes redPulse {
+            0% { box-shadow: inset 0 0 50px transparent; }
+            50% { box-shadow: inset 0 0 150px rgba(255, 0, 0, 0.5); }
+            100% { box-shadow: inset 0 0 50px transparent; }
+        }
+
+        /* Terminal UI */
+        #terminal-container {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 80%; max-width: 800px;
+            background: rgba(0,0,0,0.95);
+            border: 1px solid var(--neon-red);
+            padding: 20px;
+            z-index: 20;
+            text-align: left;
+            box-shadow: 0 0 20px rgba(255, 0, 0, 0.2);
+        }
+
+        .line { font-size: 1.4rem; margin-bottom: 5px; opacity: 0; animation: fadeIn 0.1s forwards; text-shadow: 2px 0 red, -2px 0 blue; }
+        .highlight { color: var(--neon-red); }
+        .system { color: #00f0ff; }
+        .cat { color: #ff99cc; }
+        
+        .choice-btn {
+            background: black;
+            border: 1px solid var(--neon-red);
+            color: var(--neon-red);
+            padding: 10px 20px;
+            margin-top: 20px;
+            cursor: pointer;
+            font-family: 'VT323';
+            font-size: 1.5rem;
+            pointer-events: auto;
+            text-transform: uppercase;
+            width: 100%;
+        }
+        .choice-btn:hover { background: var(--neon-red); color: black; }
+
+        /* CRT Effect */
+        #crt-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 100;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            background-size: 100% 2px, 3px 100%;
+        }
+
+        /* SHADOW FIGURE (CSS Only) */
+        .entity-shadow {
+            position: absolute;
+            width: 200px; height: 400px;
+            background: radial-gradient(circle at 50% 20%, #000 0%, transparent 80%);
+            filter: blur(5px);
+            z-index: 50;
+            left: 50%; top: 50%;
+            transform: translate(-50%, -50%);
+            animation: flicker 0.1s infinite;
+        }
+        
+        .entity-eyes {
+            position: absolute;
+            top: 25%; left: 50%;
+            transform: translateX(-50%);
+            width: 60px; height: 10px;
+            display: flex;
+            justify-content: space-between;
+        }
+        
+        .eye {
+            width: 8px; height: 8px;
+            background: red;
+            border-radius: 50%;
+            box-shadow: 0 0 10px red;
+        }
+
+        /* Dark Entity Overlay */
+        #dark-entity-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: black;
+            display: none;
+            z-index: 300;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            color: white;
+            font-family: 'Courier New', Courier, monospace;
+        }
+        
+        .ghost-face {
+            width: 200px; height: 250px;
+            background: linear-gradient(to bottom, #111, transparent);
+            border-radius: 50% 50% 0 0;
+            position: relative;
+            margin-bottom: 20px;
+            box-shadow: 0 0 20px rgba(255,255,255,0.1);
+        }
+        .ghost-eye {
+            position: absolute; top: 80px; width: 20px; height: 20px; background: white; border-radius: 50%;
+            box-shadow: 0 0 10px white;
+        }
+
+        /* Final Entity Dialog */
+        #final-dialog {
+            position: absolute;
+            top: 70%; left: 50%;
+            transform: translateX(-50%);
+            color: #b100cd; /* Purple text */
+            font-size: 2rem;
+            text-align: center;
+            text-shadow: 0 0 10px black;
+            display: none;
+            z-index: 400;
+        }
+
+        /* Credits */
+        #credits-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: black;
+            display: none;
+            z-index: 500;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            color: white;
+            text-align: center;
+        }
+        
+        .credits-title { font-size: 4rem; color: var(--neon-red); margin-bottom: 20px; }
+        .credits-sub { font-size: 1.5rem; color: #888; }
+
+        /* Jumpscare Overlay */
+        #jumpscare-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: red;
+            display: none;
+            z-index: 200;
+            opacity: 0;
+        }
+
+        @keyframes flicker { 0% { opacity: 0.8; } 50% { opacity: 1; } 100% { opacity: 0.9; } }
+        @keyframes fadeIn { to { opacity: 1; } }
+        .hidden { display: none !important; }
+
+        #controls-hint {
+            position: absolute;
+            bottom: 20px; left: 20px;
+            color: rgba(255,255,255,0.5);
+            font-size: 1.2rem;
+            display: none;
+            z-index: 15;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="crt-overlay"></div>
+    <div id="vignette"></div>
+    
+    <div id="ui-layer">
+        <div id="crosshair"></div>
+        <div id="jumpscare-overlay"></div>
+        
+        <!-- Ghost Overlay (First Door) -->
+        <div id="dark-entity-overlay">
+            <div class="ghost-face">
+                <div class="ghost-eye" style="left: 50px;"></div>
+                <div class="ghost-eye" style="right: 50px;"></div>
+            </div>
+            <h1 style="text-shadow: 0 0 10px white;">WAKE UP PLEASE</h1>
+        </div>
+        
+        <!-- Final Dialog (Living Room) -->
+        <div id="final-dialog">
+            <p>we can be together forever and forever...</p>
+        </div>
+
+        <!-- Credits -->
+        <div id="credits-overlay">
+            <div class="credits-title">GAME OVER</div>
+            <p style="font-size: 2rem;">Game by Qza23223</p>
+            <p class="credits-sub">ik ik ladies one at a time</p>
+        </div>
+
+        <div id="controls-hint">WASD to Move | MOUSE to Look | CLICK to Lock</div>
+    </div>
+
+    <div id="terminal-container">
+        <div id="terminal-content"></div>
+        <button id="start-btn" class="choice-btn">connect_to_host</button>
+    </div>
+
+    <script>
+        // --- AUDIO ENGINE ---
+        const AudioEngine = (() => {
+            let ctx;
+            let musicInterval;
+
+            function init() {
+                if(!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+                if(ctx.state === 'suspended') ctx.resume();
+            }
+
+            function playKick(time) {
+                if(!ctx) return;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(150, time);
+                osc.frequency.exponentialRampToValueAtTime(0.01, time + 0.5);
+                gain.gain.setValueAtTime(0.8, time);
+                gain.gain.exponentialRampToValueAtTime(0.01, time + 0.5);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(time);
+                osc.stop(time + 0.5);
+            }
+
+            function playSnare(time) {
+                if(!ctx) return;
+                const bufferSize = ctx.sampleRate * 2; 
+                const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+                
+                const noise = ctx.createBufferSource();
+                noise.buffer = buffer;
+                const filter = ctx.createBiquadFilter();
+                filter.type = 'highpass';
+                filter.frequency.value = 1000;
+                const gain = ctx.createGain();
+                gain.gain.setValueAtTime(0.6, time);
+                gain.gain.exponentialRampToValueAtTime(0.01, time + 0.2);
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(ctx.destination);
+                noise.start(time);
+                noise.stop(time + 0.2);
+            }
+
+            function playGlitch(time) {
+                if(!ctx) return;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = Math.random() > 0.5 ? 'sawtooth' : 'triangle';
+                osc.frequency.setValueAtTime(Math.random() * 2000 + 500, time);
+                gain.gain.setValueAtTime(0.3, time);
+                gain.gain.exponentialRampToValueAtTime(0.01, time + 0.1);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(time);
+                osc.stop(time + 0.1);
+            }
+
+            function playPadChord() {
+                if(!ctx) return;
+                const now = ctx.currentTime;
+                const freqs = [261.63, 329.63, 392.00, 523.25]; // C Major 7
+                freqs.forEach((f, i) => {
+                    const osc = ctx.createOscillator();
+                    osc.type = 'sine';
+                    osc.frequency.value = f;
+                    const gain = ctx.createGain();
+                    gain.gain.setValueAtTime(0, now);
+                    gain.gain.linearRampToValueAtTime(0.05, now + 2); 
+                    gain.gain.linearRampToValueAtTime(0, now + 8); 
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 8);
+                });
+            }
+
+            function playGhostVoice() {
+                if(!ctx) init();
+                const now = ctx.currentTime;
+                const bufferSize = ctx.sampleRate * 2;
+                const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for(let i=0; i<bufferSize; i++) data[i] = (Math.random() * 2 - 1) * 0.5;
+                const noise = ctx.createBufferSource();
+                noise.buffer = buffer;
+                const filter = ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.Q.value = 5;
+                filter.frequency.setValueAtTime(500, now);
+                filter.frequency.linearRampToValueAtTime(1000, now + 1); 
+                filter.frequency.linearRampToValueAtTime(300, now + 2); 
+                const gain = ctx.createGain();
+                gain.gain.setValueAtTime(0, now);
+                gain.gain.linearRampToValueAtTime(0.8, now + 1);
+                gain.gain.linearRampToValueAtTime(0, now + 2.5);
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(ctx.destination);
+                noise.start(now);
+            }
+
+            function playScream() {
+                if(!ctx) init();
+                const t = ctx.currentTime;
+                const osc = ctx.createOscillator();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(600, t);
+                osc.frequency.linearRampToValueAtTime(1500, t + 0.2);
+                const laughGain = ctx.createGain();
+                const lfo = ctx.createOscillator();
+                lfo.frequency.setValueAtTime(8, t);
+                lfo.connect(laughGain.gain);
+                osc.connect(laughGain);
+                laughGain.connect(ctx.destination);
+                osc.start(t);
+                lfo.start(t);
+                osc.stop(t + 2.0);
+                lfo.stop(t + 2.0);
+            }
+
+            let nextNoteTime = 0;
+            let tempo = 180;
+            let intensity = 0;
+            let beatCount = 0;
+            let timerID;
+
+            function scheduleNote(time) {
+                if(intensity === 0) return;
+                const step = beatCount % 16;
+                if (step === 0 || step === 10) playKick(time);
+                if (step === 4 || step === 12) playSnare(time);
+                if(intensity > 0.5 && Math.random() > 0.7) playGlitch(time);
+                beatCount++;
+            }
+
+            function scheduler() {
+                while (nextNoteTime < ctx.currentTime + 0.1) {
+                    scheduleNote(nextNoteTime);
+                    nextNoteTime += (60.0 / tempo) / 4;
+                }
+                timerID = window.setTimeout(scheduler, 25);
+            }
+
+            return {
+                start: () => {
+                    init();
+                    nextNoteTime = ctx.currentTime + 0.1;
+                    scheduler();
+                },
+                startWeirdcore: () => {
+                    if(musicInterval) clearInterval(musicInterval);
+                    musicInterval = setInterval(playPadChord, 6000);
+                    playPadChord();
+                },
+                stopWeirdcore: () => {
+                    if(musicInterval) clearInterval(musicInterval);
+                },
+                setIntensity: (val) => { intensity = val; tempo = 170 + (val * 30); },
+                scream: playScream,
+                wakeUp: playGhostVoice,
+                stop: () => { intensity = 0; }
+            };
+        })();
+
+        // --- 3D ENGINE ---
+        const ThreeEngine = (() => {
+            let scene, camera, renderer;
+            let moveForward = false, moveBackward = false, moveLeft = false, moveRight = false;
+            let prevTime = performance.now();
+            let velocity = new THREE.Vector3();
+            let is3DActive = false;
+            let currentLevel = 'none';
+            let weirdcoreTimer = null;
+            let livingRoomLiquid = null;
+            let risingLiquid = false;
+            let stalker = null;
+            let stalkerInterval = null;
+            let liminalBlocks = [];
+            let fogEntity = null;
+
+            function init(levelType) {
+                if(renderer) {
+                    document.body.removeChild(renderer.domElement);
+                    renderer.dispose();
+                }
+
+                is3DActive = true;
+                currentLevel = levelType;
+                prevTime = performance.now();
+                risingLiquid = false;
+                liminalBlocks = [];
+                fogEntity = null;
+                if(stalkerInterval) clearInterval(stalkerInterval);
+                
+                scene = new THREE.Scene();
+                camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+                
+                renderer = new THREE.WebGLRenderer({ antialias: false });
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                document.body.appendChild(renderer.domElement);
+
+                setupControls();
+
+                if (levelType === 'bedroom') {
+                    scene.background = new THREE.Color(0x020202);
+                    scene.fog = new THREE.Fog(0x020202, 0, 15);
+                    buildBedroom();
+                    camera.position.set(0, 1.6, 0); 
+                } else if (levelType === 'weirdcore') {
+                    scene.background = new THREE.Color(0x87CEEB);
+                    scene.fog = new THREE.FogExp2(0x87CEEB, 0.04);
+                    buildWeirdcore();
+                    camera.position.set(0, 1.6, 10);
+                    
+                    weirdcoreTimer = setTimeout(() => {
+                        AudioEngine.startWeirdcore();
+                        spawnDarkDoor();
+                    }, 30000); 
+
+                    stalkerInterval = setInterval(updateStalker, 4000); 
+                } else if (levelType === 'livingroom') {
+                    scene.background = new THREE.Color(0x1a1a1a);
+                    scene.fog = new THREE.FogExp2(0x1a1a1a, 0.05);
+                    buildLivingRoom();
+                    camera.position.set(0, 1.6, 5); 
+                    camera.lookAt(0, 1.6, -10);
+
+                    setTimeout(() => {
+                        risingLiquid = true;
+                        spawnFogEntity();
+                    }, 10000); 
+                }
+
+                animate();
+            }
+
+            function setupControls() {
+                const onKeyDown = (e) => {
+                    switch (e.code) {
+                        case 'ArrowUp': case 'KeyW': moveForward = true; break;
+                        case 'ArrowLeft': case 'KeyA': moveLeft = true; break;
+                        case 'ArrowDown': case 'KeyS': moveBackward = true; break;
+                        case 'ArrowRight': case 'KeyD': moveRight = true; break;
+                    }
+                };
+                const onKeyUp = (e) => {
+                    switch (e.code) {
+                        case 'ArrowUp': case 'KeyW': moveForward = false; break;
+                        case 'ArrowLeft': case 'KeyA': moveLeft = false; break;
+                        case 'ArrowDown': case 'KeyS': moveBackward = false; break;
+                        case 'ArrowRight': case 'KeyD': moveRight = false; break;
+                    }
+                };
+                document.addEventListener('keydown', onKeyDown);
+                document.addEventListener('keyup', onKeyUp);
+                let euler = new THREE.Euler(0, 0, 0, 'YXZ');
+                document.addEventListener('mousemove', (event) => {
+                    if (document.pointerLockElement === document.body) {
+                        euler.setFromQuaternion(camera.quaternion);
+                        euler.y -= event.movementX * 0.002;
+                        euler.x -= event.movementY * 0.002;
+                        euler.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, euler.x));
+                        camera.quaternion.setFromEuler(euler);
+                    }
+                });
+                document.body.onclick = () => document.body.requestPointerLock();
+            }
+
+            function buildBedroom() {
+                const roomGeo = new THREE.BoxGeometry(10, 6, 10);
+                const roomMat = new THREE.MeshBasicMaterial({ color: 0x333, side: THREE.BackSide });
+                scene.add(new THREE.Mesh(roomGeo, roomMat));
+                const door = new THREE.Mesh(
+                    new THREE.PlaneGeometry(2, 4), 
+                    new THREE.MeshBasicMaterial({ color: 0x550000 })
+                );
+                door.position.set(0, 2, -4.9);
+                door.name = "DOOR";
+                scene.add(door);
+            }
+
+            function buildWeirdcore() {
+                const floor = new THREE.Mesh(
+                    new THREE.PlaneGeometry(200, 200),
+                    new THREE.MeshBasicMaterial({ color: 0x4CBB17 })
+                );
+                floor.rotation.x = -Math.PI / 2;
+                scene.add(floor);
+                
+                for(let i=0; i<30; i++) {
+                    const h = Math.random() * 5 + 2;
+                    const box = new THREE.Mesh(
+                        new THREE.BoxGeometry(1, h, 1),
+                        new THREE.MeshNormalMaterial()
+                    );
+                    box.position.set((Math.random()-0.5)*100, h/2, (Math.random()-0.5)*100);
+                    scene.add(box);
+                    liminalBlocks.push(box);
+                }
+
+                const stalkerGeo = new THREE.PlaneGeometry(1, 2.5);
+                const stalkerMat = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide });
+                stalker = new THREE.Mesh(stalkerGeo, stalkerMat);
+                
+                const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.05), new THREE.MeshBasicMaterial({color: 0xff0000}));
+                leftEye.position.set(-0.2, 0.8, 0.05);
+                stalker.add(leftEye);
+                
+                const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.05), new THREE.MeshBasicMaterial({color: 0xff0000}));
+                rightEye.position.set(0.2, 0.8, 0.05);
+                stalker.add(rightEye);
+
+                stalker.position.set(0, -10, 0);
+                scene.add(stalker);
+            }
+
+            function updateStalker() {
+                if(!stalker || liminalBlocks.length === 0) return;
+                const block = liminalBlocks[Math.floor(Math.random() * liminalBlocks.length)];
+                stalker.position.copy(block.position);
+                stalker.position.y = 1.25; 
+                stalker.position.x += (Math.random() - 0.5) * 3;
+                stalker.position.z += (Math.random() - 0.5) * 3;
+                
+                if (stalker.position.distanceTo(camera.position) < 5) {
+                    stalker.position.y = -10; 
+                }
+            }
+
+            function spawnDarkDoor() {
+                const door = new THREE.Mesh(
+                    new THREE.BoxGeometry(2, 4, 0.5),
+                    new THREE.MeshBasicMaterial({ color: 0x000000 })
+                );
+                door.position.set(5, 2, 5); 
+                door.lookAt(camera.position);
+                door.name = "DARK_DOOR";
+                scene.add(door);
+            }
+
+            function buildLivingRoom() {
+                const floor = new THREE.Mesh(
+                    new THREE.PlaneGeometry(30, 30),
+                    new THREE.MeshBasicMaterial({ color: 0x444 })
+                );
+                floor.rotation.x = -Math.PI / 2;
+                scene.add(floor);
+
+                const liquidGeo = new THREE.PlaneGeometry(30, 30);
+                const liquidMat = new THREE.MeshBasicMaterial({ color: 0x800080, transparent: true, opacity: 0.8 });
+                livingRoomLiquid = new THREE.Mesh(liquidGeo, liquidMat);
+                livingRoomLiquid.rotation.x = -Math.PI / 2;
+                livingRoomLiquid.position.y = -1;
+                scene.add(livingRoomLiquid);
+
+                const couchMat = new THREE.MeshBasicMaterial({ color: 0x3d3d3d }); 
+                const seat = new THREE.Mesh(new THREE.BoxGeometry(6, 1, 3), couchMat);
+                seat.position.set(0, 0.5, 5);
+                scene.add(seat);
+                const back = new THREE.Mesh(new THREE.BoxGeometry(6, 2, 0.5), couchMat);
+                back.position.set(0, 1.5, 6.25);
+                scene.add(back);
+                const arm1 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.5, 3), couchMat);
+                arm1.position.set(-3.25, 0.75, 5);
+                scene.add(arm1);
+                const arm2 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.5, 3), couchMat);
+                arm2.position.set(3.25, 0.75, 5);
+                scene.add(arm2);
+
+                const tableTop = new THREE.Mesh(new THREE.CylinderGeometry(2, 2, 0.2, 32), new THREE.MeshBasicMaterial({color: 0x5C4033}));
+                tableTop.position.set(0, 1, 0);
+                scene.add(tableTop);
+                const tableLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 1, 8), new THREE.MeshBasicMaterial({color: 0x333}));
+                tableLeg.position.set(0, 0.5, 0);
+                scene.add(tableLeg);
+
+                const lampPostMat = new THREE.MeshBasicMaterial({color: 0x111});
+                const lampShadeMat = new THREE.MeshBasicMaterial({color: 0xFFFDD0});
+                
+                function createLamp(x, z) {
+                    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 5, 8), lampPostMat);
+                    post.position.set(x, 2.5, z);
+                    scene.add(post);
+                    const shade = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 32, 1, true), lampShadeMat);
+                    shade.position.set(x, 5, z);
+                    scene.add(shade);
+                }
+                createLamp(-8, -8);
+                createLamp(8, -8);
+
+                const stand = new THREE.Mesh(new THREE.BoxGeometry(6, 1, 2), new THREE.MeshBasicMaterial({color: 0x222}));
+                stand.position.set(0, 0.5, -9);
+                scene.add(stand);
+                
+                const tv = new THREE.Mesh(new THREE.BoxGeometry(4, 2.5, 0.2), new THREE.MeshBasicMaterial({color: 0x000}));
+                tv.position.set(0, 2.5, -9);
+                scene.add(tv);
+            }
+
+            function spawnFogEntity() {
+                const group = new THREE.Group();
+                fogEntity = group; // Assign to global for animation
+
+                // Core Shadow Body (Cylinder + Sphere for head)
+                const bodyMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+                const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 1.5, 16), bodyMat);
+                torso.position.y = 1;
+                group.add(torso);
+                
+                const head = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 16), bodyMat);
+                head.position.y = 2;
+                group.add(head);
+
+                // Glowing Eyes
+                const eyeGeo = new THREE.SphereGeometry(0.05, 8, 8);
+                const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+                
+                const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+                leftEye.position.set(-0.15, 2.05, 0.4);
+                group.add(leftEye);
+                
+                const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+                rightEye.position.set(0.15, 2.05, 0.4);
+                group.add(rightEye);
+
+                // Swirling Void Particles
+                const particleGeo = new THREE.TetrahedronGeometry(0.15, 0); 
+                const particleMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.8 });
+                
+                for(let i=0; i<60; i++) {
+                    const p = new THREE.Mesh(particleGeo, particleMat);
+                    const r = 0.8 + Math.random() * 0.5;
+                    const theta = Math.random() * Math.PI * 2;
+                    const y = Math.random() * 2.5;
+                    
+                    p.position.set(Math.cos(theta) * r, y, Math.sin(theta) * r);
+                    p.userData = { angle: theta, radius: r, speed: (Math.random() * 0.5 + 0.5) * (Math.random() > 0.5 ? 1 : -1) };
+                    group.add(p);
+                }
+
+                group.position.set(0, 0, -4);
+                group.lookAt(camera.position.x, 0, camera.position.z);
+                scene.add(group);
+
+                const dialog = document.getElementById('final-dialog');
+                dialog.style.display = 'block';
+                setTimeout(triggerCredits, 5000); 
+            }
+
+            function triggerCredits() {
+                is3DActive = false;
+                document.exitPointerLock();
+                document.getElementById('final-dialog').style.display = 'none';
+                document.getElementById('credits-overlay').style.display = 'flex';
+                AudioEngine.stopWeirdcore();
+                AudioEngine.scream();
+            }
+
+            function animate() {
+                if (!is3DActive) return;
+                requestAnimationFrame(animate);
+
+                const time = performance.now();
+                const delta = (time - prevTime) / 1000;
+                prevTime = time;
+
+                if (risingLiquid && livingRoomLiquid) {
+                    livingRoomLiquid.position.y += 0.5 * delta;
+                    if(livingRoomLiquid.position.y > 1.5) livingRoomLiquid.position.y = 1.5;
+                }
+
+                // Animate Fog Entity
+                if (fogEntity) {
+                    // Particles
+                    fogEntity.children.forEach(child => {
+                        if(child.geometry.type === 'TetrahedronGeometry') {
+                            child.userData.angle += child.userData.speed * delta;
+                            child.position.x = Math.cos(child.userData.angle) * child.userData.radius;
+                            child.position.z = Math.sin(child.userData.angle) * child.userData.radius;
+                            child.rotation.x += delta;
+                            child.rotation.y += delta;
+                        }
+                    });
+                    // Float & Look
+                    fogEntity.position.y = Math.sin(time * 0.002) * 0.1; 
+                    fogEntity.lookAt(camera.position.x, fogEntity.position.y + 1, camera.position.z);
+                }
+                
+                if (stalker) {
+                    stalker.lookAt(camera.position);
+                }
+
+                const forward = new THREE.Vector3();
+                camera.getWorldDirection(forward);
+                forward.y = 0; forward.normalize();
+                
+                const right = new THREE.Vector3();
+                right.crossVectors(camera.up, forward).normalize().negate();
+
+                velocity.x -= velocity.x * 10.0 * delta;
+                velocity.z -= velocity.z * 10.0 * delta;
+                
+                const speed = 80.0 * delta;
+                const motion = new THREE.Vector3(0, 0, 0);
+
+                if (moveForward) motion.add(forward);
+                if (moveBackward) motion.sub(forward);
+                if (moveRight) motion.add(right);
+                if (moveLeft) motion.sub(right);
+                
+                motion.normalize().multiplyScalar(speed);
+                velocity.add(motion);
+                
+                camera.position.x += velocity.x * delta;
+                camera.position.z += velocity.z * delta;
+
+                renderer.render(scene, camera);
+
+                if (currentLevel === 'bedroom') {
+                    const door = scene.getObjectByName('DOOR');
+                    if(door && camera.position.distanceTo(door.position) < 2.5) triggerJumpscare();
+                } else if (currentLevel === 'weirdcore') {
+                    const darkDoor = scene.getObjectByName('DARK_DOOR');
+                    if(darkDoor && camera.position.distanceTo(darkDoor.position) < 2.5) triggerEntityEnding();
+                }
+            }
+
+            function triggerJumpscare() {
+                is3DActive = false;
+                document.exitPointerLock();
+                const scare = document.getElementById('jumpscare-overlay');
+                scare.style.display = 'block';
+                scare.style.animation = 'flicker 0.1s infinite';
+                AudioEngine.stop();
+                AudioEngine.scream();
+                setTimeout(() => { scare.style.display = 'none'; init('weirdcore'); }, 4000);
+            }
+
+            function triggerEntityEnding() {
+                is3DActive = false;
+                document.exitPointerLock();
+                AudioEngine.stopWeirdcore();
+                const entityOverlay = document.getElementById('dark-entity-overlay');
+                entityOverlay.style.display = 'flex';
+                AudioEngine.wakeUp(); 
+                setTimeout(() => {
+                    entityOverlay.style.display = 'none';
+                    init('livingroom');
+                }, 4000);
+            }
+
+            return { start: init };
+        })();
+
+        // --- MAIN LOGIC ---
+        const startBtn = document.getElementById('start-btn');
+        const terminal = document.getElementById('terminal-content');
+        const container = document.getElementById('terminal-container');
+
+        const crxwLines = [
+            { text: "connected...", style: "system" },
+            { text: "u rly cant be that bothered ☹️", style: "cat" },
+            { text: "everything is a vivid hallucination", style: "highlight" },
+            { text: "i love the way it cries :3", style: "cat" },
+            { text: "UPLOADING CONSCIOUSNESS", style: "system" }
+        ];
+
+        function glitchText(text) {
+            if(Math.random() > 0.7) return text.split('').map(c => c + (Math.random() > 0.5 ? String.fromCharCode(768 + Math.floor(Math.random()*64)) : '')).join('');
+            return text;
+        }
+
+        startBtn.addEventListener('click', () => {
+            startBtn.style.display = 'none';
+            AudioEngine.start();
+            AudioEngine.setIntensity(0.5);
+
+            let i = 0;
+            function runLines() {
+                if(i >= crxwLines.length) {
+                    setTimeout(startEntityPhase, 1000);
+                    return;
+                }
+                const div = document.createElement('div');
+                div.className = `line ${crxwLines[i].style}`;
+                div.textContent = glitchText(crxwLines[i].text);
+                terminal.appendChild(div);
+                i++;
+                setTimeout(runLines, 1000);
+            }
+            runLines();
+        });
+
+        function startEntityPhase() {
+            container.style.display = 'none';
+            AudioEngine.setIntensity(1.0); 
+
+            const shadow = document.createElement('div');
+            shadow.className = 'entity-shadow';
+            const eyes = document.createElement('div');
+            eyes.className = 'entity-eyes';
+            eyes.innerHTML = '<div class="eye"></div><div class="eye"></div>';
+            shadow.appendChild(eyes);
+            document.body.appendChild(shadow);
+
+            setTimeout(() => {
+                document.body.style.filter = "invert(1)";
+                setTimeout(() => {
+                    document.body.style.filter = "none";
+                    shadow.remove();
+                    AudioEngine.setIntensity(0); 
+                    
+                    document.getElementById('crosshair').style.display = 'block';
+                    document.getElementById('controls-hint').style.display = 'block';
+                    ThreeEngine.start('bedroom');
+                }, 200);
+            }, 3000);
+        }
+
+    </script>
+</body>
+</html>
